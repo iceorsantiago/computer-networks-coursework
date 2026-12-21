@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  llm-vulnerability-verifier:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: llm-vulnerability-verifier
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install pinned dependencies
+        run: pip install -r requirements.lock.txt pytest ruff
+      - name: Lint (syntax errors and undefined names)
+        run: ruff check --select E9,F63,F7,F82 .
+      - name: Unit and end-to-end tests (fake LLM; Vul4Py integration tests skip without the benchmark)
+        run: python -m pytest -q
+
+  tcp-sockets:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tcp-sockets
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hello server/client over loopback
+        run: |
+          python3 server.py & sleep 1
+          python3 client.py | grep -q "Hello"
+          wait
+      - name: Calculator server/client over loopback
+        run: |
+          python3 calculator_server.py --host 127.0.0.1 --port 12399 & SP=$!
+          sleep 1
+          out=$(printf 'add\n2\n3\ndiv\n1\n0\nexit\n' | python3 calculator_client.py --host 127.0.0.1 --port 12399)
+          kill $SP
+          echo "$out"
+          echo "$out" | grep -q "Result: 5.0"
+          echo "$out" | grep -q "Code: 422"
+      - name: Docker image of the server
+        run: |
+          docker build -t tcp-server .
+          docker run -d --rm --name tcp-server -p 127.0.0.1:12346:12345 tcp-server
+          sleep 2
+          SERVER_PORT=12346 python3 client.py | grep -q "Hello"
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,18 @@
+.venv/
+venv/
+.env
+.env.*
+*.pem
+*.key
+__pycache__/
+*.pyc
+llm-vulnerability-verifier/vul4py/
+llm-vulnerability-verifier/runs/
+*.log
+.pytest_cache/
+.ruff_cache/
+*.tmp
+!.env.example
+
+# evidence logs are part of the committed results
+!llm-vulnerability-verifier/results/**/*.log
